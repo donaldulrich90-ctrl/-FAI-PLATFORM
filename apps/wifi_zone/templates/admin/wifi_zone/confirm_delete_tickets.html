@@ -1,0 +1,27 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width:720px">
+  <p style="font-size:15px">⚠️ Vous allez supprimer <strong>définitivement</strong> les tickets sélectionnés :</p>
+  <ul>
+    <li><strong>{{ nb_used }}</strong> ticket(s) <strong>utilisé(s)</strong></li>
+    <li><strong>{{ nb_unused }}</strong> ticket(s) <strong>non utilisé(s)</strong></li>
+    <li>Total : <strong>{{ nb_total }}</strong></li>
+  </ul>
+  <p>Les tickets seront effacés de la base <strong>et</strong> retirés du MikroTik
+     (les codes cesseront de fonctionner).</p>
+  <p style="color:#b91c1c"><strong>Action irréversible.</strong></p>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for t in tickets %}
+      <input type="hidden" name="_selected_action" value="{{ t.pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="supprimer_tickets_selection">
+    <input type="hidden" name="confirmer_suppression" value="oui">
+    <input type="submit" value="Oui, supprimer définitivement"
+           class="default" style="background:#dc2626;border-color:#dc2626">
+    <a href="#" onclick="history.back();return false;" class="button cancel-link"
+       style="margin-left:8px">Annuler</a>
+  </form>
+</div>
+{% endblock %}

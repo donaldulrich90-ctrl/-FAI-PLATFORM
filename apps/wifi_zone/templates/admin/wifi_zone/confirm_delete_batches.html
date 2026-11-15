@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width:760px">
+  <p style="font-size:15px">
+    ⚠️ Vous allez supprimer <strong>définitivement</strong> les lots ci-dessous
+    et <strong>tous leurs tickets</strong> :
+  </p>
+  <ul>
+    <li>Suppression des tickets dans la base de données FAEST</li>
+    <li>Retrait des utilisateurs Hotspot correspondants sur le MikroTik du site
+        (les codes cesseront de fonctionner)</li>
+  </ul>
+  <p style="color:#b91c1c"><strong>Cette action est irréversible.</strong></p>
+
+  <table style="margin:12px 0;border-collapse:collapse">
+    <thead>
+      <tr style="background:#f3f4f6">
+        <th style="text-align:left;padding:6px 12px;border:1px solid #e5e7eb">Lot</th>
+        <th style="text-align:left;padding:6px 12px;border:1px solid #e5e7eb">Site</th>
+        <th style="text-align:left;padding:6px 12px;border:1px solid #e5e7eb">Durée</th>
+        <th style="text-align:right;padding:6px 12px;border:1px solid #e5e7eb">Tickets</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for batch in batches %}
+      <tr>
+        <td style="padding:6px 12px;border:1px solid #e5e7eb">{{ batch }}</td>
+        <td style="padding:6px 12px;border:1px solid #e5e7eb">{{ batch.site }}</td>
+        <td style="padding:6px 12px;border:1px solid #e5e7eb">{{ batch.get_duration_display }}</td>
+        <td style="padding:6px 12px;border:1px solid #e5e7eb;text-align:right">{{ batch.quantity }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <p><strong>Total tickets à supprimer : {{ total_tickets }}</strong></p>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for batch in batches %}
+      <input type="hidden" name="_selected_action" value="{{ batch.pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="supprimer_lots_tickets_mikrotik">
+    <input type="hidden" name="confirmer_suppression" value="oui">
+    <input type="submit" value="Oui, supprimer définitivement"
+           class="default" style="background:#dc2626;border-color:#dc2626">
+    <a href="#" onclick="history.back();return false;" class="button cancel-link"
+       style="margin-left:8px">Annuler</a>
+  </form>
+</div>
+{% endblock %}

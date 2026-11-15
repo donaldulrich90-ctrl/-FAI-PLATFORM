@@ -244,6 +244,24 @@ class RouterOSClient:
         rc, out, err = self._ssh_exec(f'/ip hotspot user remove [find name="{name}"]')
         return _ros_remove_ok(rc, out, err)
 
+    def scheduler_remove_by_name(self, name: str) -> bool:
+        """Supprime une tâche /system scheduler par son nom (silencieux si absente)."""
+        if self._mode == "dry_run":
+            return True
+
+        if self._mode == "api":
+            try:
+                rows = self._api_query("/system/scheduler/print", name=name)
+                for row in rows:
+                    self._api("/system/scheduler/remove", **{".id": row[".id"]})
+                return True
+            except Exception as exc:
+                logger.warning("scheduler_remove_by_name API %s : %s", name, exc)
+                return False
+
+        rc, out, err = self._ssh_exec(f'/system scheduler remove [find name="{name}"]')
+        return _ros_remove_ok(rc, out, err)
+
     def hotspot_active_users(self) -> set[str]:
         """Retourne les logins actuellement connectés au hotspot."""
         if self._mode == "dry_run":

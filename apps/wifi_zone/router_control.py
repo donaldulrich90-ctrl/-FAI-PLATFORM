@@ -640,6 +640,15 @@ def remove_wifi_zone_hotspot_for_ticket(
     try:
         with RouterOSClient(device) as client:
             ok = client.hotspot_user_remove(code)
+            # Retire aussi l'échéance programmée par le script on-login du routeur
+            # (exp-<code>) : sinon un futur ticket portant le même code hériterait
+            # de l'ancienne échéance et serait coupé trop tôt.
+            try:
+                client.scheduler_remove_by_name(f"exp-{code}")
+            except Exception as exc:  # pragma: no cover - best effort
+                logger.warning(
+                    "remove_hotspot : échec retrait échéance exp-%s : %s", code, exc
+                )
             # IMPORTANT : retirer l'utilisateur ne déconnecte PAS un client déjà
             # connecté. On coupe donc aussi sa/ses session(s) active(s), sinon le
             # ticket « ne s'expire pas » côté client tant qu'il reste en ligne.

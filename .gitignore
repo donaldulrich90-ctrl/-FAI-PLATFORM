@@ -9,3 +9,9 @@ db.sqlite3
 *.pyc
 .idea/
 .vscode/
+
+# Scripts de diagnostic locaux (contiennent des identifiants routeur) — ne jamais publier
+mikrotik_*.py
+antenne7_clients.py
+sauvegarde_onlogin_*.txt
+mikrotik_central_scan.json

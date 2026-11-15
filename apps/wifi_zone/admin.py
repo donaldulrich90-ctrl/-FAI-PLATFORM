@@ -1,4 +1,5 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -31,6 +32,57 @@ class PlanAbonnementAdmin(TenantScopedFKAdminMixin, admin.ModelAdmin):
 class WifiTicketBatchAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.ModelAdmin):
     list_display = ("label", "site", "duration", "quantity", "unit_price_xof", "created_at", "created_by", "imprimer_pdf")
     list_filter = ("site", "duration")
+    actions = ["supprimer_lots_tickets_mikrotik"]
+
+    @admin.action(description="🗑️ Supprimer les lots sélectionnés + leurs tickets (et MikroTik)")
+    def supprimer_lots_tickets_mikrotik(self, request, queryset):
+        """Supprime les lots cochés, leurs tickets en base, et retire les
+        utilisateurs Hotspot correspondants sur le MikroTik. Page de
+        confirmation intermédiaire car l'action est irréversible."""
+        if request.POST.get("confirmer_suppression") != "oui":
+            batches = list(queryset)
+            total_tickets = Ticket.objects.filter(batch__in=batches).count()
+            context = {
+                **self.admin_site.each_context(request),
+                "title": "Confirmer la suppression des lots de tickets",
+                "batches": batches,
+                "total_tickets": total_tickets,
+                "opts": self.model._meta,
+            }
+            return TemplateResponse(
+                request, "admin/wifi_zone/confirm_delete_batches.html", context
+            )
+
+        from apps.wifi_zone.router_control import (
+            remove_wifi_zone_hotspot_for_ticket,
+        )
+
+        nb_lots = nb_tickets = mk_ok = mk_fail = 0
+        for batch in queryset:
+            tickets = list(batch.tickets.all())
+            for t in tickets:
+                try:
+                    ok, _err = remove_wifi_zone_hotspot_for_ticket(
+                        t, performed_by=request.user
+                    )
+                    if ok:
+                        mk_ok += 1
+                    else:
+                        mk_fail += 1
+                except Exception:
+                    mk_fail += 1
+            nb_tickets += len(tickets)
+            batch.tickets.all().delete()
+            batch.delete()
+            nb_lots += 1
+
+        self.message_user(
+            request,
+            f"{nb_lots} lot(s) et {nb_tickets} ticket(s) supprimés. "
+            f"MikroTik : {mk_ok} utilisateur(s) retiré(s), "
+            f"{mk_fail} échec(s) ou hors ligne.",
+            level=messages.WARNING if mk_fail else messages.SUCCESS,
+        )
 
     @admin.display(description="Imprimer")
     def imprimer_pdf(self, obj):
@@ -55,6 +107,7 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
     )
     list_filter = ("status", "is_used", "duration", "site")
     search_fields = ("code",)
+    actions = ["supprimer_tickets_selection"]
     readonly_fields = (
         "code",
         "created_at",
@@ -63,6 +116,52 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
         "hotspot_sync_error",
         "expiration_calendaire",
     )
+
+    @admin.action(description="🗑️ Supprimer les tickets sélectionnés (+ MikroTik)")
+    def supprimer_tickets_selection(self, request, queryset):
+        """Supprime les tickets cochés (utilisés ou non), en base et sur le
+        MikroTik. Astuce : filtrer d'abord par « Utilisé » (Oui / Non) pour
+        cibler les tickets utilisés ou non, puis tout sélectionner."""
+        if request.POST.get("confirmer_suppression") != "oui":
+            tickets = list(queryset)
+            nb_used = sum(1 for t in tickets if t.is_used)
+            context = {
+                **self.admin_site.each_context(request),
+                "title": "Confirmer la suppression des tickets",
+                "tickets": tickets,
+                "nb_total": len(tickets),
+                "nb_used": nb_used,
+                "nb_unused": len(tickets) - nb_used,
+                "opts": self.model._meta,
+            }
+            return TemplateResponse(
+                request, "admin/wifi_zone/confirm_delete_tickets.html", context
+            )
+
+        from apps.wifi_zone.router_control import (
+            remove_wifi_zone_hotspot_for_ticket,
+        )
+
+        nb = mk_ok = mk_fail = 0
+        for t in list(queryset):
+            try:
+                ok, _err = remove_wifi_zone_hotspot_for_ticket(
+                    t, performed_by=request.user
+                )
+                if ok:
+                    mk_ok += 1
+                else:
+                    mk_fail += 1
+            except Exception:
+                mk_fail += 1
+            nb += 1
+        queryset.delete()
+        self.message_user(
+            request,
+            f"{nb} ticket(s) supprimés. "
+            f"MikroTik : {mk_ok} retiré(s), {mk_fail} échec(s) ou hors ligne.",
+            level=messages.WARNING if mk_fail else messages.SUCCESS,
+        )
 
     @admin.display(description="Expiration (calendaire)")
     def expiration_calendaire(self, obj):
