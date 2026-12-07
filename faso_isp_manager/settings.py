@@ -130,6 +130,10 @@ else:
             "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "faso_isp_secret"),
             "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            # Connexions persistantes : evite d'ouvrir/fermer une connexion
+            # PostgreSQL a chaque requete (gros gain de latence).
+            "CONN_MAX_AGE": int(os.environ.get("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 
