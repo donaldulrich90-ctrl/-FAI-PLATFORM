@@ -92,10 +92,15 @@ class WifiTicketBatchAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixi
             remove_wifi_zone_hotspot_for_ticket,
         )
 
-        nb_lots = nb_tickets = mk_ok = mk_fail = 0
+        nb_lots = nb_tickets = mk_ok = mk_fail = nb_proteges = 0
         for batch in queryset:
             tickets = list(batch.tickets.all())
-            for t in tickets:
+            proteges = set(
+                LoyaltyPurchaseEvent.objects.filter(source_ticket__in=tickets)
+                .values_list("source_ticket_id", flat=True)
+            )
+            a_supprimer = [t for t in tickets if t.pk not in proteges]
+            for t in a_supprimer:
                 try:
                     ok, _err = remove_wifi_zone_hotspot_for_ticket(
                         t, performed_by=request.user
@@ -106,8 +111,9 @@ class WifiTicketBatchAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixi
                         mk_fail += 1
                 except Exception:
                     mk_fail += 1
-            nb_tickets += len(tickets)
-            batch.tickets.all().delete()
+            nb_tickets += len(a_supprimer)
+            nb_proteges += len(proteges)
+            batch.tickets.exclude(pk__in=proteges).delete()
             batch.delete()
             nb_lots += 1
 
@@ -115,8 +121,9 @@ class WifiTicketBatchAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixi
             request,
             f"{nb_lots} lot(s) et {nb_tickets} ticket(s) supprimés. "
             f"MikroTik : {mk_ok} utilisateur(s) retiré(s), "
-            f"{mk_fail} échec(s) ou hors ligne.",
-            level=messages.WARNING if mk_fail else messages.SUCCESS,
+            f"{mk_fail} échec(s) ou hors ligne."
+            + (f" {nb_proteges} ticket(s) conservé(s) (bonus fidélité)." if nb_proteges else ""),
+            level=messages.WARNING if (mk_fail or nb_proteges) else messages.SUCCESS,
         )
 
     @admin.display(description="Imprimer")
@@ -177,8 +184,17 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
             remove_wifi_zone_hotspot_for_ticket,
         )
 
+        # Certains tickets sont protégés : ils ont déclenché un bonus fidélité
+        # (LoyaltyPurchaseEvent.source_ticket, on_delete=PROTECT). On les épargne
+        # pour ne pas détruire l'historique fidélité, et on supprime le reste.
+        proteges = set(
+            LoyaltyPurchaseEvent.objects.filter(source_ticket__in=queryset)
+            .values_list("source_ticket_id", flat=True)
+        )
+        a_supprimer = queryset.exclude(pk__in=proteges)
+
         nb = mk_ok = mk_fail = 0
-        for t in list(queryset):
+        for t in list(a_supprimer):
             try:
                 ok, _err = remove_wifi_zone_hotspot_for_ticket(
                     t, performed_by=request.user
@@ -190,12 +206,16 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
             except Exception:
                 mk_fail += 1
             nb += 1
-        queryset.delete()
+        a_supprimer.delete()
+        extra = (
+            f" {len(proteges)} ticket(s) conservé(s) car liés à un bonus fidélité."
+            if proteges else ""
+        )
         self.message_user(
             request,
             f"{nb} ticket(s) supprimés. "
-            f"MikroTik : {mk_ok} retiré(s), {mk_fail} échec(s) ou hors ligne.",
-            level=messages.WARNING if mk_fail else messages.SUCCESS,
+            f"MikroTik : {mk_ok} retiré(s), {mk_fail} échec(s) ou hors ligne." + extra,
+            level=messages.WARNING if (mk_fail or proteges) else messages.SUCCESS,
         )
 
     @admin.display(description="Expiration (calendaire)")
