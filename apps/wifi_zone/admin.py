@@ -149,7 +149,7 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
     )
     list_filter = ("status", "is_used", "duration", "site")
     search_fields = ("code",)
-    actions = ["supprimer_tickets_selection"]
+    actions = ["supprimer_tickets_selection", "supprimer_tickets_total"]
     readonly_fields = (
         "code",
         "created_at",
@@ -216,6 +216,65 @@ class TicketAdmin(TenantScopedFKAdminMixin, TenantScopedSiteFKAdminMixin, admin.
             f"{nb} ticket(s) supprimés. "
             f"MikroTik : {mk_ok} retiré(s), {mk_fail} échec(s) ou hors ligne." + extra,
             level=messages.WARNING if (mk_fail or proteges) else messages.SUCCESS,
+        )
+
+    @admin.action(description="🗑️❗ Supprimer les tickets + leur historique fidélité (TOUT)")
+    def supprimer_tickets_total(self, request, queryset):
+        """Supprime les tickets cochés ET les événements fidélité qui les
+        protègent (perte de l'historique de bonus). Page de confirmation."""
+        from django.db.models import Q
+        if request.POST.get("confirmer_total") != "oui":
+            tickets = list(queryset)
+            nb_used = sum(1 for t in tickets if t.is_used)
+            nb_loyalty = LoyaltyPurchaseEvent.objects.filter(
+                source_ticket__in=queryset
+            ).count()
+            context = {
+                **self.admin_site.each_context(request),
+                "title": "Confirmer la suppression TOTALE des tickets",
+                "tickets": tickets,
+                "nb_total": len(tickets),
+                "nb_used": nb_used,
+                "nb_unused": len(tickets) - nb_used,
+                "nb_loyalty": nb_loyalty,
+                "opts": self.model._meta,
+            }
+            return TemplateResponse(
+                request, "admin/wifi_zone/confirm_delete_tickets_total.html", context
+            )
+
+        from apps.wifi_zone.router_control import (
+            remove_wifi_zone_hotspot_for_ticket,
+        )
+
+        ids = list(queryset.values_list("pk", flat=True))
+        nb_loyalty = LoyaltyPurchaseEvent.objects.filter(
+            Q(source_ticket_id__in=ids) | Q(bonus_ticket_id__in=ids)
+        ).count()
+        LoyaltyPurchaseEvent.objects.filter(
+            Q(source_ticket_id__in=ids) | Q(bonus_ticket_id__in=ids)
+        ).delete()
+
+        nb = mk_ok = mk_fail = 0
+        for t in list(queryset):
+            try:
+                ok, _err = remove_wifi_zone_hotspot_for_ticket(
+                    t, performed_by=request.user
+                )
+                if ok:
+                    mk_ok += 1
+                else:
+                    mk_fail += 1
+            except Exception:
+                mk_fail += 1
+            nb += 1
+        queryset.delete()
+        self.message_user(
+            request,
+            f"{nb} ticket(s) supprimés "
+            f"(dont {nb_loyalty} événement(s) fidélité effacés). "
+            f"MikroTik : {mk_ok} retiré(s), {mk_fail} échec(s) ou hors ligne.",
+            level=messages.WARNING,
         )
 
     @admin.display(description="Expiration (calendaire)")

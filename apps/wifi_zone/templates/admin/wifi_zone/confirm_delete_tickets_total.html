@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width:720px">
+  <p style="font-size:16px;color:#b91c1c"><strong>⚠️ Suppression TOTALE — irréversible.</strong></p>
+  <p>Vous allez supprimer <strong>{{ nb_total }}</strong> ticket(s)
+     ({{ nb_used }} utilisé(s), {{ nb_unused }} non utilisé(s)).</p>
+  <p style="background:#fde68a;padding:8px 12px;border-radius:6px">
+     Parmi eux, <strong>{{ nb_loyalty }}</strong> sont liés à un <strong>bonus fidélité</strong> :
+     leur <strong>historique de fidélité sera aussi effacé</strong> définitivement.
+  </p>
+  <p>Les codes correspondants seront retirés du MikroTik.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% for t in tickets %}<input type="hidden" name="_selected_action" value="{{ t.pk }}">{% endfor %}
+    <input type="hidden" name="action" value="supprimer_tickets_total">
+    <input type="hidden" name="confirmer_total" value="oui">
+    <input type="submit" value="Oui, tout supprimer (fidélité incluse)"
+           class="default" style="background:#dc2626;border-color:#dc2626">
+    <a href="#" onclick="history.back();return false;" class="button cancel-link"
+       style="margin-left:8px">Annuler</a>
+  </form>
+</div>
+{% endblock %}
