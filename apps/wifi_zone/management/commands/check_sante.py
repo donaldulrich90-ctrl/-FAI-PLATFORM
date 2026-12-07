@@ -127,19 +127,32 @@ class Command(BaseCommand):
         self.titre("3. PLANIFICATEUR (expiration automatique des tickets)")
         from django.utils import timezone
         now = timezone.now()
+        from datetime import timedelta
+        recent_ok = 0
+        try:
+            from django_q.models import Success
+            recent_ok = Success.objects.filter(
+                started__gte=now - timedelta(minutes=60)).count()
+        except Exception:
+            pass
+        clusters = []
         try:
             from django_q.status import Stat
             clusters = Stat.get_all()
-            if clusters:
-                for s in clusters:
-                    self.line(OK, f"Cluster vivant : {getattr(s,'cluster_id','?')} "
-                                  f"statut={getattr(s,'status','?')} "
-                                  f"tâches en file={getattr(s,'task_q_size','?')}")
-            else:
-                self.line(BAD, "AUCUN cluster django-q vivant → les tickets ne "
-                               "s'expireront PAS tout seuls. Vérifier le worker qcluster.")
         except Exception as e:
-            self.line(WARN, f"État cluster illisible : {e}")
+            self.line(INFO, f"Battement de cœur non lisible (broker ORM) : {e}")
+        if clusters:
+            for s in clusters:
+                self.line(OK, f"Cluster vivant : {getattr(s,'cluster_id','?')} "
+                              f"statut={getattr(s,'status','?')} "
+                              f"tâches en file={getattr(s,'task_q_size','?')}")
+        elif recent_ok > 0:
+            self.line(OK, f"Worker actif — déduit de {recent_ok} tâche(s) réussie(s) "
+                          "dans la dernière heure (le broker ORM ne publie pas de "
+                          "battement de cœur lisible ici).")
+        else:
+            self.line(BAD, "Aucun worker django-q détecté (ni battement ni activité "
+                           "récente) → les tickets ne s'expireront pas tout seuls.")
 
         try:
             from django_q.models import Schedule

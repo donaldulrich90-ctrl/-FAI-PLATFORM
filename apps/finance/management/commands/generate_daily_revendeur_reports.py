@@ -75,7 +75,21 @@ class Command(BaseCommand):
         revendeurs_qs = User.objects.filter(
             role=User.Role.REVENDEUR,
             is_active=True,
+            tenant__isnull=False,  # tenant obligatoire (tenant_id NOT NULL en base)
         ).select_related("tenant")
+
+        # Revendeurs actifs sans tenant : impossible de générer leur rapport.
+        # On les ignore (au lieu de planter) et on les signale pour correction.
+        sans_tenant = list(
+            User.objects.filter(
+                role=User.Role.REVENDEUR, is_active=True, tenant__isnull=True
+            ).values_list("username", flat=True)
+        )
+        if sans_tenant:
+            self.stdout.write(self.style.WARNING(
+                f"{len(sans_tenant)} revendeur(s) actif(s) SANS tenant, ignore(s) : "
+                f"{', '.join(sans_tenant)} (a corriger en base)"
+            ))
 
         if options["tenant"]:
             revendeurs_qs = revendeurs_qs.filter(tenant__slug=options["tenant"])
