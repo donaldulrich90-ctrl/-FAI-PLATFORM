@@ -608,6 +608,18 @@ class TicketConsommation(models.Model):
         blank=True,
         help_text="Date effective de passage du ticket au statut Expiré.",
     )
+    bytes_in = models.BigIntegerField(
+        "Octets reçus du client (upload)", default=0,
+        help_text="Cumul des octets envoyés par le client, relevé sur le MikroTik.",
+    )
+    bytes_out = models.BigIntegerField(
+        "Octets envoyés au client (download)", default=0,
+        help_text="Cumul des octets reçus par le client, relevé sur le MikroTik.",
+    )
+    data_synced_at = models.DateTimeField(
+        "Dernier relevé data", null=True, blank=True,
+        help_text="Dernière synchro de la consommation data depuis le MikroTik.",
+    )
     cash_entry = models.ForeignKey(
         "finance.CashJournalEntry",
         on_delete=models.SET_NULL,
@@ -625,6 +637,11 @@ class TicketConsommation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} — activé le {self.activated_at:%d/%m/%Y %H:%M}"
+
+    @property
+    def data_total_mo(self) -> float:
+        """Consommation totale (reçue + envoyée) en Mo, arrondie."""
+        return round((int(self.bytes_in or 0) + int(self.bytes_out or 0)) / (1024 * 1024), 2)
 
 
 class LoyaltyProgress(models.Model):

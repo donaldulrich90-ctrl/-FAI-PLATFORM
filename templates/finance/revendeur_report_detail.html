@@ -106,6 +106,9 @@
           <th style="text-align:center;">Statut</th>
           <th style="text-align:center;">MikroTik</th>
           <th style="text-align:left;">Vendu le</th>
+          <th style="text-align:left;">Activé le</th>
+          <th style="text-align:left;">Expire le</th>
+          <th style="text-align:right;">Data (Mo)</th>
         </tr>
       </thead>
       <tbody>
@@ -152,10 +155,19 @@
           <td style="font-size:12px;color:var(--muted);">
             {% if t.sold_at %}{{ t.sold_at|slice:":16"|default:"—" }}{% else %}—{% endif %}
           </td>
+          <td style="font-size:12px;color:var(--muted);">
+            {% if t.activated_at %}{{ t.activated_at|slice:":16" }}{% else %}—{% endif %}
+          </td>
+          <td style="font-size:12px;color:var(--muted);">
+            {% if t.expires_at %}{{ t.expires_at|slice:":16" }}{% else %}—{% endif %}
+          </td>
+          <td style="text-align:right;" class="mono" title="↓ {{ t.data_out_mo }} Mo reçus / ↑ {{ t.data_in_mo }} Mo envoyés">
+            {% if t.data_mo %}<span style="color:var(--cyan);">{{ t.data_mo }}</span>{% else %}<span style="color:var(--muted);">—</span>{% endif %}
+          </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="9">
+          <td colspan="12">
             <div class="empty-state"><p>Aucun ticket dans ce rapport.</p></div>
           </td>
         </tr>

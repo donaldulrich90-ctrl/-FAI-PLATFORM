@@ -7,12 +7,68 @@ from datetime import date, datetime, time, timedelta
 logger = logging.getLogger(__name__)
 
 
+def capture_hotspot_data_usage():
+    """Relève la consommation data (octets cumulés) de chaque utilisateur hotspot
+    sur tous les MikroTik et l'enregistre sur la TicketConsommation correspondante.
+    On garde le maximum pour éviter les régressions de compteur (reset / reconnexion).
+    """
+    from django.utils import timezone
+    from apps.core.models import Site
+    from apps.wifi_zone.models import TicketConsommation
+    from apps.wifi_zone.router_control import (
+        resolve_wifi_zone_mikrotik_for_site,
+        fetch_mikrotik_hotspot_all_users,
+    )
+
+    now = timezone.now()
+    devices = {}
+    for site in Site.objects.all():
+        d = resolve_wifi_zone_mikrotik_for_site(site)
+        if d is not None and d.pk not in devices:
+            devices[d.pk] = d
+
+    total = 0
+    for device in devices.values():
+        updates = {}
+        for u in fetch_mikrotik_hotspot_all_users(device):
+            name = (u.get("name") or "").strip()
+            if not name:
+                continue
+            try:
+                bi = int(u.get("bytes-in", 0) or 0)
+                bo = int(u.get("bytes-out", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if bi or bo:
+                updates[name] = (bi, bo)
+        if not updates:
+            continue
+        for c in TicketConsommation.objects.filter(code__in=list(updates.keys())):
+            bi, bo = updates[c.code]
+            new_in = max(int(c.bytes_in or 0), bi)
+            new_out = max(int(c.bytes_out or 0), bo)
+            if new_in != int(c.bytes_in or 0) or new_out != int(c.bytes_out or 0):
+                c.bytes_in = new_in
+                c.bytes_out = new_out
+                c.data_synced_at = now
+                c.save(update_fields=["bytes_in", "bytes_out", "data_synced_at"])
+                total += 1
+    logger.info("capture_hotspot_data_usage : %d ticket(s) mis à jour.", total)
+    return total
+
+
 def expire_activated_tickets():
     """Tâche planifiée : passe à « Expiré » les tickets Wi-Fi Zone dont la validité
     calendaire est écoulée (à partir de leur activation) et déclenche le retrait
     de l'utilisateur hotspot sur le MikroTik. Les tickets « Illimité » sont ignorés.
+    Capture d'abord la data des utilisateurs (valeur finale avant retrait).
     """
     from apps.wifi_zone.services.ticket_activation import expire_due_tickets
+
+    try:
+        capture_hotspot_data_usage()
+    except Exception:
+        logger.exception("capture_hotspot_data_usage avant expiration")
 
     n = expire_due_tickets()
     logger.info("expire_activated_tickets : %d ticket(s) expiré(s).", n)

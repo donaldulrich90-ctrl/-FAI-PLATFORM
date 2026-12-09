@@ -69,6 +69,13 @@ SCHEDULES = [
         "repeats": -1,
     },
     {
+        "name": "Relevé consommation data tickets",
+        "func": "apps.wifi_zone.tasks.capture_hotspot_data_usage",
+        "schedule_type": "C",
+        "cron": "*/10 * * * *",  # toutes les 10 min : Mo consommés par ticket
+        "repeats": -1,
+    },
+    {
         "name": "Surveillance fréquences Ubiquiti",
         "func": "apps.monitoring.tasks.monitor_frequencies",
         "schedule_type": "C",

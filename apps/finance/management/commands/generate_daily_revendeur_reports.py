@@ -116,7 +116,7 @@ class Command(BaseCommand):
                 used_at__gte=day_start,
                 used_at__lte=day_end,
                 status__in=[Ticket.Status.USED, Ticket.Status.EXPIRED],
-            ).select_related("site", "sold_by").order_by("used_at")
+            ).select_related("site", "sold_by", "consommation").order_by("used_at")
 
             agg = activated_qs.aggregate(
                 gross=Sum("price_xof"),
@@ -141,6 +141,7 @@ class Command(BaseCommand):
 
             detail = []
             for t in activated_qs:
+                cons = getattr(t, "consommation", None)
                 detail.append({
                     "code": t.code,
                     "duration": t.duration,
@@ -152,6 +153,10 @@ class Command(BaseCommand):
                     "site_name": t.site.name if t.site else "",
                     "activated_at": t.used_at.isoformat() if t.used_at else "",
                     "sold_at": t.sold_at.isoformat() if t.sold_at else "",
+                    "expires_at": t.expires_at.isoformat() if t.expires_at else "",
+                    "data_mo": cons.data_total_mo if cons else 0,
+                    "data_in_mo": round(int(cons.bytes_in or 0) / 1048576, 2) if cons else 0,
+                    "data_out_mo": round(int(cons.bytes_out or 0) / 1048576, 2) if cons else 0,
                     "hotspot_synced": t.hotspot_synced_at is not None,
                     "hotspot_error": t.hotspot_sync_error or "",
                 })
