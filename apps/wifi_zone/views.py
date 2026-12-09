@@ -284,7 +284,12 @@ def revendeur_point_de_vente(request: HttpRequest) -> HttpResponse:
     dispo = base.filter(status=Ticket.Status.AVAILABLE, sold_at__isnull=True)
 
     if request.method == "POST":
-        duration = (request.POST.get("duration") or "").strip()
+        # Le formulaire du point de vente envoie le champ "duration_code".
+        duration = (
+            request.POST.get("duration_code")
+            or request.POST.get("duration")
+            or ""
+        ).strip()
         ticket_id = (
             dispo.filter(duration=duration).order_by("code").values_list("id", flat=True).first()
         )
