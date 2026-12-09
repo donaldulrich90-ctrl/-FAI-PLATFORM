@@ -222,7 +222,7 @@ def revendeur_dashboard(request: HttpRequest) -> HttpResponse:
     brut = _d(agg["brut"])
     commissions = _d(agg["commissions"])
     net_fai = _d(agg["net_fai"])
-    derniers = activated.select_related("site").order_by("-used_at")[:25]
+    derniers = activated.select_related("site", "consommation").order_by("-used_at")[:25]
 
     batches = WifiTicketBatch.objects.filter(created_by=user).select_related("site").order_by("-created_at")[:10]
 

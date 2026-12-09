@@ -154,7 +154,10 @@
       <div class="rv-sale-info">
         <div class="rv-sale-code">{{ t.code }}</div>
         <div class="rv-sale-meta">
-          {% if t.site %}{{ t.site.site_id }} · {% endif %}{{ t.get_duration_display|default:t.duration }}{% if t.sold_at %} · {{ t.sold_at|date:"d/m H:i" }}{% endif %}
+          {% if t.site %}{{ t.site.site_id }} · {% endif %}{{ t.get_duration_display|default:t.duration }}
+        </div>
+        <div class="rv-sale-meta" style="font-size:.66rem;opacity:.85;margin-top:2px;">
+          {% if t.sold_at %}🛒 {{ t.sold_at|date:"d/m H:i" }}{% endif %}{% if t.expires_at %} · ⏳ {{ t.expires_at|date:"d/m H:i" }}{% endif %}{% if t.consommation and t.consommation.data_total_mo %} · 📊 {{ t.consommation.data_total_mo }} Mo{% endif %}
         </div>
       </div>
       <div class="rv-sale-price" style="color:{% if t.is_used %}var(--cyan){% else %}var(--green){% endif %};">
